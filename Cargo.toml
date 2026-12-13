@@ -1,15 +1,15 @@
 [package]
 name = "sscli"
-version = "0.1.18"
+version = "0.1.19"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Agent-friendly token efficient SQL Server CLI tool for database inspection"
 license = "MIT"
 repository = "https://github.com/jwcraig/sql-server-cli"
 
 [dependencies]
 tokio = { version = "1.35", features = ["full"] }
-tiberius = { version = "0.12", default-features = false, features = ["rustls", "chrono"] }
+tiberius = { version = "0.13", default-features = false, features = ["rustls", "chrono"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 clap = { version = "4.4", features = ["derive", "env", "wrap_help"] }
 clap_complete = "4.4"
@@ -32,6 +32,14 @@ similar = "2.4"
 chrono = { version = "0.4", features = ["clock"] }
 which = "4.4"
 tempfile = "3.10"
+
+[target.'cfg(unix)'.dependencies]
+# Restore the default action for signals received outside a SQL request.
+signal-hook = { version = "0.4", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+# Let unhandled console interrupts keep the native process exit status.
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 
 [dev-dependencies]
 tokio-test = "0.4"

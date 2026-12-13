@@ -67,6 +67,9 @@ pub fn config_to_json(resolved: &ResolvedConfig) -> serde_json::Value {
             "encrypt": resolved.connection.encrypt,
             "trustCert": resolved.connection.trust_cert,
             "timeoutMs": resolved.connection.timeout_ms,
+            "production": resolved.connection.production,
+            "queryTimeoutSeconds": resolved.connection.query_timeout_seconds(),
+            "queryCostLimit": resolved.connection.query_cost_limit(),
             "defaultSchemas": resolved.connection.default_schemas,
         },
         "settings": {

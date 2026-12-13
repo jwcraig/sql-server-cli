@@ -140,7 +140,7 @@ struct ParameterInfo {
 
 /// Async function for describing a table with an existing client connection
 pub async fn describe_table_async(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
     cmd: &DescribeArgs,
@@ -191,7 +191,7 @@ pub fn run(args: &CliArgs, cmd: &DescribeArgs) -> Result<()> {
 }
 
 async fn describe_object(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     schema: Option<&str>,
     forced_type: Option<ObjectType>,
@@ -212,7 +212,7 @@ async fn describe_object(
 }
 
 async fn describe_all_json(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     matches: &[ObjectMatch],
     cmd: &DescribeArgs,
@@ -299,7 +299,7 @@ async fn describe_all_json(
 }
 
 async fn describe_all_text(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     matches: &[ObjectMatch],
     cmd: &DescribeArgs,
@@ -360,7 +360,7 @@ struct ObjectMatch {
 
 /// Detect all matching objects for the given name
 async fn detect_all_matches(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     schema: Option<&str>,
     forced_type: Option<&ObjectType>,
@@ -456,7 +456,7 @@ ORDER BY
 }
 
 async fn describe_table(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
     cmd: &DescribeArgs,
@@ -524,7 +524,7 @@ async fn describe_table(
 }
 
 async fn describe_view(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     view_name: &str,
     schema: Option<&str>,
     cmd: &DescribeArgs,
@@ -560,7 +560,7 @@ async fn describe_view(
 }
 
 async fn describe_trigger(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     trigger_name: &str,
     schema: Option<&str>,
     cmd: &DescribeArgs,
@@ -652,7 +652,7 @@ WHERE tr.name = @P1
 }
 
 async fn describe_procedure(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     proc_name: &str,
     schema: Option<&str>,
     cmd: &DescribeArgs,
@@ -709,7 +709,7 @@ async fn describe_procedure(
 }
 
 async fn describe_function(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     fn_name: &str,
     schema: Option<&str>,
     cmd: &DescribeArgs,
@@ -801,7 +801,7 @@ WHERE o.name = @P1
 // Helper functions
 
 async fn fetch_columns(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
 ) -> Result<ResultSet> {
@@ -827,7 +827,7 @@ ORDER BY ORDINAL_POSITION;
 }
 
 async fn fetch_parameters(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     schema: Option<&str>,
     include_return: bool,
@@ -916,7 +916,7 @@ ORDER BY p.parameter_id
 }
 
 async fn fetch_indexes(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
 ) -> Result<Vec<IndexInfo>> {
@@ -975,7 +975,7 @@ ORDER BY i.name, ic.key_ordinal, ic.index_column_id;
 }
 
 async fn fetch_foreign_keys(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
 ) -> Result<Vec<ForeignKeyInfo>> {
@@ -1070,7 +1070,7 @@ ORDER BY fk.name, fkc.constraint_column_id;
 }
 
 async fn fetch_constraints(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
 ) -> Result<Vec<ConstraintInfo>> {
@@ -1114,7 +1114,7 @@ ORDER BY tc.CONSTRAINT_NAME, kcu.ORDINAL_POSITION;
 }
 
 async fn fetch_triggers(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
 ) -> Result<ResultSet> {
@@ -1139,7 +1139,7 @@ ORDER BY tr.name;
 }
 
 async fn fetch_usage(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     schema: Option<&str>,
 ) -> Result<ResultSet> {
@@ -1168,7 +1168,7 @@ ORDER BY o.type_desc, s.name, o.name;
 }
 
 async fn fetch_table_ddl(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     table_name: &str,
     schema: Option<&str>,
 ) -> Result<Option<String>> {
@@ -1276,7 +1276,7 @@ ORDER BY c.column_id
 }
 
 async fn fetch_object_definition(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: &str,
     schema: Option<&str>,
 ) -> Result<Option<String>> {
@@ -1326,18 +1326,18 @@ fn format_type_spec(
             format!("{}({}, {})", data_type, p, s)
         }
         "float" => {
-            if let Some(p) = precision {
-                if p != 53 {
-                    return format!("float({})", p);
-                }
+            if let Some(p) = precision
+                && p != 53
+            {
+                return format!("float({})", p);
             }
             "float".to_string()
         }
         "datetime2" | "datetimeoffset" | "time" => {
-            if let Some(s) = scale {
-                if s != 7 {
-                    return format!("{}({})", data_type, s);
-                }
+            if let Some(s) = scale
+                && s != 7
+            {
+                return format!("{}({})", data_type, s);
             }
             data_type.to_string()
         }

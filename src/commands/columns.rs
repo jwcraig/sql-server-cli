@@ -183,7 +183,7 @@ struct ObjectMeta {
 }
 
 async fn detect_object_meta(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     object_name: Option<&str>,
     schema: Option<&str>,
 ) -> Result<Option<ObjectMeta>> {
@@ -244,7 +244,7 @@ ORDER BY CASE o.type WHEN 'U' THEN 1 WHEN 'V' THEN 2 ELSE 3 END;
 }
 
 async fn fetch_routine_columns(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     meta: &ObjectMeta,
     offset: u64,
     limit: u64,
@@ -317,7 +317,7 @@ ORDER BY rownum;
 }
 
 async fn fetch_routine_columns_via_sp(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     meta: &ObjectMeta,
     offset: u64,
     limit: u64,
@@ -409,7 +409,7 @@ ORDER BY rownum;
 }
 
 async fn routine_metadata_error(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     meta: &ObjectMeta,
 ) -> Result<Option<String>> {
     let sql = r#"

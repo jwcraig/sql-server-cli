@@ -11,7 +11,7 @@ use crate::config::OutputFormat;
 use crate::db::client;
 use crate::db::executor;
 use crate::db::types::ResultSet;
-use crate::error::{AppError, ErrorKind};
+use crate::error::{AppError, ErrorKind, classify_error};
 use crate::output::{TableOptions, csv, json as json_out, raw, table};
 
 const MAX_ROWS_DEFAULT: u64 = 200;
@@ -118,7 +118,7 @@ pub fn run(args: &CliArgs, cmd: &SqlArgs) -> Result<()> {
                         rows: 0,
                         error: Some(message.clone()),
                     });
-                    if !cmd.continue_on_error {
+                    if !cmd.continue_on_error || classify_error(&err) == ErrorKind::QueryCancelled {
                         // Like `sqlcmd -b`: stop here. Closing the session rolls
                         // back a transaction the script left open.
                         if batches.len() == 1 {

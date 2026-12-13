@@ -31,17 +31,17 @@ pub fn run(args: &CliArgs, _cmd: &StatusArgs) -> Result<()> {
     let mut current_database = "unknown".to_string();
     let mut timestamp = "unknown".to_string();
 
-    if let Some(rs) = result_sets.first() {
-        if let Some(row) = rs.rows.first() {
-            for (idx, col) in rs.columns.iter().enumerate() {
-                let value = row.get(idx);
-                match col.name.as_str() {
-                    "serverName" => server_name = value_to_string(value),
-                    "serverVersion" => server_version = value_to_string(value),
-                    "currentDatabase" => current_database = value_to_string(value),
-                    "currentTime" => timestamp = value_to_string(value),
-                    _ => {}
-                }
+    if let Some(rs) = result_sets.first()
+        && let Some(row) = rs.rows.first()
+    {
+        for (idx, col) in rs.columns.iter().enumerate() {
+            let value = row.get(idx);
+            match col.name.as_str() {
+                "serverName" => server_name = value_to_string(value),
+                "serverVersion" => server_version = value_to_string(value),
+                "currentDatabase" => current_database = value_to_string(value),
+                "currentTime" => timestamp = value_to_string(value),
+                _ => {}
             }
         }
     }

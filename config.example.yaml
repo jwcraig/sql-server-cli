@@ -42,14 +42,16 @@ profiles:
     timeout: 30000
     defaultSchemas: [dbo]
 
-  # Example second profile:
-  # staging:
-  #   server: staging-sql.example.com
+  # Example production profile:
+  # production:
+  #   server: sql.example.com
   #   port: 1433
   #   database: app
   #   user: app_readonly
-  #   passwordEnv: STAGING_SQL_PASSWORD
+  #   passwordEnv: PRODUCTION_SQL_PASSWORD
   #   encrypt: true
   #   trustCert: false
   #   timeout: 30000
+  #   production: true        # 15-second deadline per query or GO batch
+  #   queryCostLimit: 2000    # Estimated SQL Server cost units. 0 disables it.
   #   defaultSchemas: [dbo]

@@ -5,6 +5,7 @@ pub enum ErrorKind {
     Config,
     Connection,
     Query,
+    QueryCancelled,
     Internal,
 }
 
@@ -13,7 +14,7 @@ impl ErrorKind {
         match self {
             ErrorKind::Config => "Config",
             ErrorKind::Connection => "Connection",
-            ErrorKind::Query => "Query",
+            ErrorKind::Query | ErrorKind::QueryCancelled => "Query",
             ErrorKind::Internal => "Internal",
         }
     }

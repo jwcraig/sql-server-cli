@@ -4,6 +4,10 @@ use crate::config::ConnectionSettings;
 
 pub fn build_config(settings: &ConnectionSettings) -> Result<tiberius::Config> {
     let mut config = tiberius::Config::new();
+    // Keep sscli's connect and login deadline. Its query deadline covers the
+    // entire request and sends Attention, including during result reads.
+    config.handshake_timeout(None);
+    config.command_timeout(None);
     config.host(&settings.server);
     config.port(settings.port);
     config.database(&settings.database);
@@ -61,6 +65,13 @@ pub fn build_ado_string(settings: &ConnectionSettings) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn driver_timeouts_leave_deadlines_to_sscli() {
+        let config = build_config(&ConnectionSettings::default()).expect("build config");
+        assert_eq!(config.get_handshake_timeout(), None);
+        assert_eq!(config.get_command_timeout(), None);
+    }
 
     #[test]
     fn builds_ado_string() {

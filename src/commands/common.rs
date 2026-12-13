@@ -18,6 +18,9 @@ pub fn overrides_from_args(args: &CliArgs) -> CliOverrides {
         password: args.password.clone(),
         password_env: args.password_env.clone(),
         timeout_ms: args.timeout_ms,
+        production: args.production,
+        query_timeout: args.query_timeout,
+        query_cost_limit: args.query_cost_limit,
         encrypt: args.encrypt,
         trust_cert: args.trust_cert,
     }

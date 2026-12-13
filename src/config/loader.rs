@@ -1,4 +1,5 @@
 use std::fs;
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
@@ -21,6 +22,9 @@ pub struct CliOverrides {
     pub password: Option<String>,
     pub password_env: Option<String>,
     pub timeout_ms: Option<u64>,
+    pub production: bool,
+    pub query_timeout: Option<NonZeroU32>,
+    pub query_cost_limit: Option<u32>,
     pub encrypt: Option<bool>,
     pub trust_cert: Option<bool>,
 }
@@ -45,6 +49,9 @@ pub struct ResolvedConfig {
 }
 
 const DEFAULT_PROFILE: &str = "default";
+const DEFAULT_PRODUCTION_QUERY_TIMEOUT: NonZeroU32 =
+    NonZeroU32::new(15).expect("the default query deadline is positive");
+const DEFAULT_PRODUCTION_COST_LIMIT: u32 = 2000;
 const URL_ENV_KEYS: &[&str] = &["SSCLI_URL", "DATABASE_URL", "DB_URL", "SQLSERVER_URL"];
 const SERVER_ENV_KEYS: &[&str] = &[
     "SQL_SERVER",
@@ -66,6 +73,9 @@ pub struct ConnectionSettings {
     pub encrypt: bool,
     pub trust_cert: bool,
     pub timeout_ms: u64,
+    pub production: bool,
+    pub query_timeout: Option<NonZeroU32>,
+    pub query_cost_limit: Option<u32>,
     pub default_schemas: Vec<String>,
 }
 
@@ -105,8 +115,27 @@ impl Default for ConnectionSettings {
             encrypt: true,
             trust_cert: true,
             timeout_ms: 30_000,
+            production: false,
+            query_timeout: None,
+            query_cost_limit: None,
             default_schemas: vec!["dbo".to_string()],
         }
+    }
+}
+
+impl ConnectionSettings {
+    /// Return the per-request deadline in seconds, if one applies.
+    pub fn query_timeout_seconds(&self) -> Option<NonZeroU32> {
+        self.query_timeout
+            .or(self.production.then_some(DEFAULT_PRODUCTION_QUERY_TIMEOUT))
+    }
+
+    /// Return the session cost ceiling for production, including zero to disable it.
+    pub fn query_cost_limit(&self) -> Option<u32> {
+        self.production.then_some(
+            self.query_cost_limit
+                .unwrap_or(DEFAULT_PRODUCTION_COST_LIMIT),
+        )
     }
 }
 
@@ -190,6 +219,21 @@ pub fn load_config(options: &LoadOptions, env: &Env) -> Result<ResolvedConfig> {
     // `--profile` deterministic even in repos with .env files.
     if !profile_from_cli {
         apply_env_overrides(&mut connection, &mut settings, env);
+        if !options.cli.production
+            && let Some(value) = env.get("SQL_PRODUCTION")
+        {
+            connection.production |=
+                parse_bool(&value).context("SQL_PRODUCTION must be a boolean")?;
+        }
+        if options.cli.query_cost_limit.is_none()
+            && let Some(value) = env.get("SQL_QUERY_COST_LIMIT")
+        {
+            connection.query_cost_limit = Some(
+                value
+                    .parse()
+                    .context("SQL_QUERY_COST_LIMIT must be a nonnegative integer")?,
+            );
+        }
     }
     apply_cli_overrides(&mut connection, &mut settings, &options.cli, env)?;
 
@@ -297,10 +341,10 @@ fn find_local_config(start: &Path, home: Option<&Path>) -> Option<PathBuf> {
             }
         }
 
-        if let Some(home_dir) = home {
-            if dir == home_dir {
-                break;
-            }
+        if let Some(home_dir) = home
+            && dir == home_dir
+        {
+            break;
         }
     }
 
@@ -376,6 +420,8 @@ fn apply_profile(
     if let Some(timeout) = profile.timeout {
         connection.timeout_ms = timeout;
     }
+    connection.production = profile.production;
+    connection.query_cost_limit = profile.query_cost_limit;
     if let Some(default_schemas) = &profile.default_schemas {
         connection.default_schemas = default_schemas.clone();
     }
@@ -403,10 +449,10 @@ fn apply_output_settings(settings: &mut OutputSettingsResolved, overrides: &Outp
             settings.json.pretty = pretty;
         }
     }
-    if let Some(csv) = &overrides.csv {
-        if let Some(multi_result_naming) = csv.multi_result_naming {
-            settings.csv.multi_result_naming = multi_result_naming;
-        }
+    if let Some(csv) = &overrides.csv
+        && let Some(multi_result_naming) = csv.multi_result_naming
+    {
+        settings.csv.multi_result_naming = multi_result_naming;
     }
 }
 
@@ -415,44 +461,44 @@ fn apply_env_overrides(
     _settings: &mut SettingsResolved,
     env: &Env,
 ) {
-    if let Some(url) = env.get_any(URL_ENV_KEYS) {
-        if let Ok(parsed) = parse_connection_url(&url) {
-            if let Some(server) = parsed.server {
-                connection.server = server;
-            }
-            if let Some(port) = parsed.port {
-                connection.port = port;
-            }
-            if let Some(database) = parsed.database {
-                connection.database = database;
-            }
-            if let Some(user) = parsed.user {
-                connection.user = Some(user);
-            }
-            if let Some(password) = parsed.password {
-                connection.password = Some(password);
-                connection.password_source = PasswordSource::Url;
-                connection.password_env = None;
-            }
-            if let Some(encrypt) = parsed.encrypt {
-                connection.encrypt = encrypt;
-            }
-            if let Some(trust_cert) = parsed.trust_cert {
-                connection.trust_cert = trust_cert;
-            }
-            if let Some(timeout_ms) = parsed.timeout_ms {
-                connection.timeout_ms = timeout_ms;
-            }
+    if let Some(url) = env.get_any(URL_ENV_KEYS)
+        && let Ok(parsed) = parse_connection_url(&url)
+    {
+        if let Some(server) = parsed.server {
+            connection.server = server;
+        }
+        if let Some(port) = parsed.port {
+            connection.port = port;
+        }
+        if let Some(database) = parsed.database {
+            connection.database = database;
+        }
+        if let Some(user) = parsed.user {
+            connection.user = Some(user);
+        }
+        if let Some(password) = parsed.password {
+            connection.password = Some(password);
+            connection.password_source = PasswordSource::Url;
+            connection.password_env = None;
+        }
+        if let Some(encrypt) = parsed.encrypt {
+            connection.encrypt = encrypt;
+        }
+        if let Some(trust_cert) = parsed.trust_cert {
+            connection.trust_cert = trust_cert;
+        }
+        if let Some(timeout_ms) = parsed.timeout_ms {
+            connection.timeout_ms = timeout_ms;
         }
     }
 
     if let Some(server) = env.get_any(SERVER_ENV_KEYS) {
         connection.server = server;
     }
-    if let Some(port) = env.get_any(&["SQL_PORT", "SQLSERVER_PORT", "DB_PORT", "MSSQL_PORT"]) {
-        if let Ok(port) = port.parse::<u16>() {
-            connection.port = port;
-        }
+    if let Some(port) = env.get_any(&["SQL_PORT", "SQLSERVER_PORT", "DB_PORT", "MSSQL_PORT"])
+        && let Ok(port) = port.parse::<u16>()
+    {
+        connection.port = port;
     }
     if let Some(database) = env.get_any(&[
         "SQL_DATABASE",
@@ -495,10 +541,10 @@ fn apply_env_overrides(
     {
         connection.trust_cert = trust_cert;
     }
-    if let Some(timeout) = env.get_any(&["SQL_CONNECT_TIMEOUT", "DB_CONNECT_TIMEOUT"]) {
-        if let Ok(timeout) = timeout.parse::<u64>() {
-            connection.timeout_ms = timeout;
-        }
+    if let Some(timeout) = env.get_any(&["SQL_CONNECT_TIMEOUT", "DB_CONNECT_TIMEOUT"])
+        && let Ok(timeout) = timeout.parse::<u64>()
+    {
+        connection.timeout_ms = timeout;
     }
 }
 
@@ -535,6 +581,11 @@ fn apply_cli_overrides(
     }
     if let Some(timeout_ms) = cli.timeout_ms {
         connection.timeout_ms = timeout_ms;
+    }
+    connection.production |= cli.production;
+    connection.query_timeout = cli.query_timeout;
+    if let Some(limit) = cli.query_cost_limit {
+        connection.query_cost_limit = Some(limit);
     }
     if let Some(encrypt) = cli.encrypt {
         connection.encrypt = encrypt;
@@ -585,10 +636,10 @@ fn parse_connection_url(input: &str) -> Result<ParsedUrl> {
         if !user.is_empty() {
             parsed.user = Some(user.to_string());
         }
-        if let Some(pass) = parts.next() {
-            if !pass.is_empty() {
-                parsed.password = Some(pass.to_string());
-            }
+        if let Some(pass) = parts.next()
+            && !pass.is_empty()
+        {
+            parsed.password = Some(pass.to_string());
         }
     }
 
@@ -598,10 +649,10 @@ fn parse_connection_url(input: &str) -> Result<ParsedUrl> {
         if !host.is_empty() {
             parsed.server = Some(host.to_string());
         }
-        if let Some(port) = parts.next() {
-            if let Ok(port) = port.parse::<u16>() {
-                parsed.port = Some(port);
-            }
+        if let Some(port) = parts.next()
+            && let Ok(port) = port.parse::<u16>()
+        {
+            parsed.port = Some(port);
         }
     }
 
@@ -749,5 +800,71 @@ mod tests {
         let env = Env::from_pairs(&[]);
         let resolved = load_config(&options, &env).expect("load config");
         assert_eq!(resolved.profile_name, "default");
+    }
+
+    #[test]
+    fn query_policy_defaults_and_precedence() {
+        let dir = tempfile::tempdir().expect("create config directory");
+        let config_path = dir.path().join("config.yaml");
+        fs::write(
+            &config_path,
+            "defaultProfile: dev\nprofiles:\n  dev: {}\n  guarded:\n    production: true\n    queryCostLimit: 700\n",
+        )
+        .expect("write config");
+        let mut options = LoadOptions {
+            cli: CliOverrides {
+                config_path: Some(config_path),
+                ..CliOverrides::default()
+            },
+            cwd: dir.path().to_path_buf(),
+            home_dir: None,
+            xdg_config_dir: None,
+        };
+        let empty = Env::default();
+        let env = Env::from_pairs(&[("SQL_PRODUCTION", "true"), ("SQL_QUERY_COST_LIMIT", "900")]);
+        let policy = |options: &LoadOptions, env: &Env| {
+            let connection = load_config(options, env).expect("load config").connection;
+            (
+                connection.query_timeout_seconds().map(NonZeroU32::get),
+                connection.query_cost_limit(),
+                connection.timeout_ms,
+            )
+        };
+        assert_eq!(policy(&options, &empty), (None, None, 30_000));
+        assert_eq!(policy(&options, &env), (Some(15), Some(900), 30_000));
+
+        options.cli.profile = Some("guarded".into());
+        assert_eq!(policy(&options, &env), (Some(15), Some(700), 30_000));
+        options.cli.query_cost_limit = Some(0);
+        options.cli.query_timeout = NonZeroU32::new(40);
+        options.cli.timeout_ms = Some(250);
+        assert_eq!(policy(&options, &env), (Some(40), Some(0), 250));
+
+        options.cli.profile = Some("dev".into());
+        options.cli.query_cost_limit = None;
+        assert_eq!(policy(&options, &env), (Some(40), None, 250));
+        options.cli.production = true;
+        assert_eq!(policy(&options, &env), (Some(40), Some(2000), 250));
+    }
+
+    #[test]
+    fn production_environment_works_without_a_profile() {
+        let dir = tempfile::tempdir().expect("create config directory");
+        let options = LoadOptions {
+            cli: CliOverrides {
+                server: Some("example".into()),
+                ..CliOverrides::default()
+            },
+            cwd: dir.path().to_path_buf(),
+            home_dir: None,
+            xdg_config_dir: None,
+        };
+        let env = Env::from_pairs(&[("SQL_PRODUCTION", "1")]);
+        let resolved = load_config(&options, &env).expect("load config");
+        assert_eq!(
+            resolved.connection.query_timeout_seconds(),
+            NonZeroU32::new(15)
+        );
+        assert_eq!(resolved.connection.query_cost_limit(), Some(2000));
     }
 }
