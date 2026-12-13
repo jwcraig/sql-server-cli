@@ -159,6 +159,8 @@ cargo binstall sscli
 
 ### From source
 
+Building from source requires Rust 1.88 or later.
+
 ```bash
 cargo install sscli
 ```
@@ -330,6 +332,31 @@ load `.env` from the current working directory.
 
 Connection URL query options include `trustServerCertificate=true|false`,
 `encrypt=true|false`, and `timeoutMs=<milliseconds>`.
+
+### Query limits and cancellation
+
+Mark a profile with `production: true`, pass `--production`, or set
+`SQL_PRODUCTION=true` when connecting without an explicit profile. Production
+mode defaults to a 15-second deadline for each request, including every
+`GO` batch and all of its result rows. Other connections have no query
+deadline by default. Use `--query-timeout <SECONDS>` with a positive whole
+number to set the deadline for one invocation. `--timeout <MS>` controls
+TCP connect and login.
+
+On timeout, Ctrl-C, or Unix SIGTERM or SIGHUP, sscli sends SQL Server a
+cancellation request, waits up to five seconds for acknowledgment, and exits
+with an error. A cancelled batch stops the script, including with
+`--continue-on-error`. A hard kill or a lost transport can prevent delivery.
+
+Production mode also sets the session's SQL Server query governor to 2000.
+Use `queryCostLimit` in the profile, `SQL_QUERY_COST_LIMIT` without an explicit
+profile, or `--query-cost-limit <COST>` for one invocation. Use 0 to turn off
+the governor for the session. Flags take precedence over profile and
+environment values.
+
+The governor guards against accidental expensive queries before execution.
+SQL on the session can change its own limit. Estimated cost predicts runtime
+poorly, so the query deadline remains the primary protection.
 
 ## Commands
 

@@ -6,6 +6,7 @@
 mod common;
 
 use assert_cmd::cargo::cargo_bin_cmd;
+use predicates::prelude::PredicateBooleanExt;
 
 /// A transaction, `#temp` table, `SET` option and `USE` from earlier batches are
 /// all still in effect in the last batch, which then commits.
@@ -131,4 +132,79 @@ fn sql_sends_batch_text_verbatim_like_sqlcmd() {
 
     let value: serde_json::Value = serde_json::from_slice(&output).expect("json");
     assert_eq!(value["resultSets"][0]["rows"][0][0], body);
+}
+
+#[test]
+fn sql_query_timeout_cancels_before_first_row() {
+    if !common::integration_enabled() {
+        return;
+    }
+
+    cargo_bin_cmd!("sscli")
+        .args([
+            "--query-timeout",
+            "1",
+            "sql",
+            "WAITFOR DELAY '00:00:15'; SELECT 1;",
+        ])
+        .timeout(std::time::Duration::from_secs(10))
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("Query timed out after 1s"))
+        .stderr(predicates::str::contains("--query-timeout <SECONDS>"))
+        .stderr(predicates::str::contains("cancellation"));
+}
+
+#[test]
+fn sql_query_timeout_covers_results_and_stops_the_script() {
+    if !common::integration_enabled() {
+        return;
+    }
+
+    let script = "\
+SELECT 1;
+GO
+SELECT @value AS first_row;
+RAISERROR('flush first row', 10, 1) WITH NOWAIT;
+WAITFOR DELAY '00:00:15';
+SELECT 2 AS late_row;
+GO
+THROW 50001, 'batch after cancellation ran', 1;
+GO
+";
+
+    cargo_bin_cmd!("sscli")
+        .args([
+            "sql",
+            "--stdin",
+            "--continue-on-error",
+            "--query-timeout",
+            "1",
+            "--param",
+            "value=ready",
+        ])
+        .write_stdin(script)
+        .timeout(std::time::Duration::from_secs(10))
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("Batch 2 of 3 failed"))
+        .stderr(predicates::str::contains("Query timed out after 1s"))
+        .stderr(predicates::str::contains("batch after cancellation ran").not());
+}
+
+#[test]
+fn sql_query_timeout_starts_over_for_each_go_batch() {
+    if !common::integration_enabled() {
+        return;
+    }
+
+    let output = common::run_json([
+        "sql",
+        "--query-timeout",
+        "1",
+        "--json",
+        "WAITFOR DELAY '00:00:00.650'; SELECT 1;\nGO\nWAITFOR DELAY '00:00:00.650'; SELECT 2;",
+    ]);
+    assert_eq!(output["resultSets"][0]["rows"][0][0], 1);
+    assert_eq!(output["resultSets"][1]["rows"][0][0], 2);
 }

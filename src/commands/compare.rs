@@ -145,10 +145,27 @@ pub fn run(args: &CliArgs, cmd: &CompareArgs) -> Result<()> {
     let json_pretty = common::json_pretty(&source_cfg);
 
     let (source_snap, target_snap) = rt.block_on(async {
-        tokio::try_join!(
-            fetch_snapshot(&source_cfg.profile_name, &source_cfg.connection, &schemas),
-            fetch_snapshot(&target_cfg.profile_name, &target_cfg.connection, &schemas),
-        )
+        let (mut source, mut target) = tokio::try_join!(
+            client::connect(&source_cfg.connection),
+            client::connect(&target_cfg.connection),
+        )?;
+        let result = tokio::try_join!(
+            fetch_snapshot(&source_cfg.profile_name, &mut source, &schemas),
+            fetch_snapshot(&target_cfg.profile_name, &mut target, &schemas),
+        );
+        if result.is_err() {
+            // try_join drops the sibling future on error. Keep its connection
+            // alive long enough to cancel any request that future had sent.
+            let (source_cancel, target_cancel) =
+                tokio::join!(source.cancel_pending(), target.cancel_pending());
+            for error in [source_cancel, target_cancel]
+                .into_iter()
+                .filter_map(Result::err)
+            {
+                tracing::error!("SQL Server cancellation could not be confirmed: {error}");
+            }
+        }
+        result
     })?;
 
     if let Some(object) = &cmd.object {
@@ -215,7 +232,10 @@ fn apply_connection_override(
     connection_override: &Option<String>,
 ) -> Result<ResolvedConfig> {
     if let Some(raw) = connection_override {
-        let parsed = parse_connection_string(raw)?;
+        let mut parsed = parse_connection_string(raw)?;
+        parsed.production = resolved.connection.production;
+        parsed.query_timeout = resolved.connection.query_timeout;
+        parsed.query_cost_limit = resolved.connection.query_cost_limit;
         return Ok(ResolvedConfig {
             connection: parsed,
             uses_builtin_target: false,
@@ -250,17 +270,16 @@ fn resolve_schemas(
 
 async fn fetch_snapshot(
     name: &str,
-    settings: &ConnectionSettings,
+    client: &mut client::Client,
     schemas: &[String],
 ) -> Result<Snapshot> {
-    let mut client = client::connect(settings).await?;
     let sql = build_sql(schemas);
 
-    let modules_rs = executor::run_query(Query::new(sql.modules), &mut client).await?;
-    let indexes_rs = executor::run_query(Query::new(sql.indexes), &mut client).await?;
-    let constraints_rs = executor::run_query(Query::new(sql.constraints), &mut client).await?;
-    let tables_rs = executor::run_query(Query::new(sql.tables), &mut client).await?;
-    let cols_rs = executor::run_query(Query::new(sql.table_columns), &mut client).await?;
+    let modules_rs = executor::run_query(Query::new(sql.modules), client).await?;
+    let indexes_rs = executor::run_query(Query::new(sql.indexes), client).await?;
+    let constraints_rs = executor::run_query(Query::new(sql.constraints), client).await?;
+    let tables_rs = executor::run_query(Query::new(sql.tables), client).await?;
+    let cols_rs = executor::run_query(Query::new(sql.table_columns), client).await?;
 
     let modules = map_modules(modules_rs.first());
     let indexes = map_indexes(indexes_rs.first());
@@ -2066,10 +2085,10 @@ fn parse_url_style(raw: &str) -> Result<ConnectionSettings> {
         if !user.is_empty() {
             conn.user = Some(user.to_string());
         }
-        if let Some(pass) = parts.next() {
-            if !pass.is_empty() {
-                conn.password = Some(pass.to_string());
-            }
+        if let Some(pass) = parts.next()
+            && !pass.is_empty()
+        {
+            conn.password = Some(pass.to_string());
         }
     }
 
@@ -2088,10 +2107,10 @@ fn parse_url_style(raw: &str) -> Result<ConnectionSettings> {
         if !host.is_empty() {
             conn.server = host.to_string();
         }
-        if let Some(port) = parts.next() {
-            if let Ok(port) = port.parse::<u16>() {
-                conn.port = port;
-            }
+        if let Some(port) = parts.next()
+            && let Ok(port) = port.parse::<u16>()
+        {
+            conn.port = port;
         }
     }
 
@@ -2162,11 +2181,11 @@ fn write_apply_script(path: Option<&str>, script: &str) -> Result<()> {
         let ts = Local::now().format("%Y%m%d-%H%M%S");
         PathBuf::from(format!("db-apply-diff-{ts}.sql"))
     };
-    if let Some(parent) = target_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .with_context(|| format!("Failed to create directory {}", parent.display()))?;
-        }
+    if let Some(parent) = target_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("Failed to create directory {}", parent.display()))?;
     }
     fs::write(&target_path, script)
         .with_context(|| format!("Failed to write {}", target_path.display()))?;

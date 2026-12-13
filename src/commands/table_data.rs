@@ -210,7 +210,7 @@ fn parse_columns(raw: Option<&str>) -> Vec<String> {
 }
 
 async fn fetch_column_names(
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut client::Client,
     schema: &str,
     table: &str,
 ) -> Result<Vec<String>> {

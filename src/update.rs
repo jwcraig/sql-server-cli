@@ -47,10 +47,10 @@ fn github_api_base() -> String {
 }
 
 fn github_repo() -> String {
-    if let Ok(repo) = std::env::var("SSCLI_UPDATE_REPO") {
-        if !repo.trim().is_empty() {
-            return repo;
-        }
+    if let Ok(repo) = std::env::var("SSCLI_UPDATE_REPO")
+        && !repo.trim().is_empty()
+    {
+        return repo;
     }
 
     parse_repo_from_url(env!("CARGO_PKG_REPOSITORY")).unwrap_or_else(|| DEFAULT_GITHUB_REPO.into())

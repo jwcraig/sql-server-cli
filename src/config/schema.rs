@@ -49,6 +49,9 @@ pub struct Profile {
     pub encrypt: Option<bool>,
     pub trust_cert: Option<bool>,
     pub timeout: Option<u64>,
+    #[serde(default)]
+    pub production: bool,
+    pub query_cost_limit: Option<u32>,
     pub default_schemas: Option<Vec<String>>,
     pub settings: Option<Settings>,
 }

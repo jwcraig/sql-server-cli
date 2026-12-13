@@ -86,11 +86,11 @@ fn write_cache(now: u64) {
     let Some(path) = cache_path() else {
         return;
     };
-    if let Some(dir) = path.parent() {
-        if let Err(err) = fs::create_dir_all(dir) {
-            tracing::debug!("Failed creating settings dir {}: {err}", dir.display());
-            return;
-        }
+    if let Some(dir) = path.parent()
+        && let Err(err) = fs::create_dir_all(dir)
+    {
+        tracing::debug!("Failed creating settings dir {}: {err}", dir.display());
+        return;
     }
 
     let cache = UpdateCache {

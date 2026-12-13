@@ -1,15 +1,15 @@
 [package]
 name = "sscli"
-version = "0.1.18"
+version = "0.1.19"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "Agent-friendly token efficient SQL Server CLI tool for database inspection"
 license = "MIT"
 repository = "https://github.com/jwcraig/sql-server-cli"
 
 [dependencies]
 tokio = { version = "1.35", features = ["full"] }
-tiberius = { version = "0.12", default-features = false, features = ["rustls", "chrono"] }
+tiberius = { version = "0.13", default-features = false, features = ["rustls", "chrono"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 clap = { version = "4.4", features = ["derive", "env", "wrap_help"] }
 clap_complete = "4.4"

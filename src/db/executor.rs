@@ -1,18 +1,15 @@
 use anyhow::Result;
 use futures_util::TryStreamExt;
 
+use crate::db::client::{Client, Request};
 use crate::db::types::{Column, ResultSet, Value};
-use crate::error::{AppError, ErrorKind};
 
-pub async fn run_query(
-    query: tiberius::Query<'_>,
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
-) -> Result<Vec<ResultSet>> {
-    let stream = query
-        .query(client)
-        .await
-        .map_err(|err| AppError::new(ErrorKind::Query, err.to_string()))?;
-    collect_result_sets(stream).await
+/// Run a parameterized SQL query and collect its result sets before the deadline.
+///
+/// # Errors
+/// Returns an error for a failed or canceled request.
+pub async fn run_query(query: tiberius::Query<'_>, client: &mut Client) -> Result<Vec<ResultSet>> {
+    client.execute(Request::Parameterized(query)).await
 }
 
 /// Run one script batch (the text between two `GO` lines) the way `sqlcmd` does.
@@ -35,11 +32,11 @@ pub async fn run_query(
 /// # Errors
 ///
 /// Returns the first server error of the batch, after the server has finished
-/// the batch, as `sqlcmd -b` would report it.
+/// the batch, as `sqlcmd -b` would report it, or a cancellation error.
 pub async fn run_batch<'a>(
     batch: &'a str,
     params: &[&'a str],
-    client: &mut tiberius::Client<tokio_util::compat::Compat<tokio::net::TcpStream>>,
+    client: &mut Client,
 ) -> Result<Vec<ResultSet>> {
     if !params.is_empty() {
         let mut query = tiberius::Query::new(batch);
@@ -49,22 +46,18 @@ pub async fn run_batch<'a>(
         return run_query(query, client).await;
     }
 
-    let stream = client
-        .simple_query(batch)
-        .await
-        .map_err(|err| AppError::new(ErrorKind::Query, err.to_string()))?;
-    collect_result_sets(stream).await
+    client.execute(Request::Batch(batch)).await
 }
 
-pub async fn collect_result_sets(stream: tiberius::QueryStream<'_>) -> Result<Vec<ResultSet>> {
+pub(crate) async fn collect_result_sets(
+    stream: tiberius::QueryStream<'_>,
+) -> tiberius::Result<Vec<ResultSet>> {
     let mut stream = stream;
     let mut collector = ResultSetCollector::default();
 
-    while let Some(item) = stream
-        .try_next()
-        .await
-        .map_err(|err| AppError::new(ErrorKind::Query, err.to_string()))?
-    {
+    while let Some(item) = stream.try_next().await? {
+        // Buffered rows can all be ready without polling the socket.
+        tokio::task::consume_budget().await;
         match item {
             tiberius::QueryItem::Metadata(metadata) => {
                 collector.start_result_set(metadata.columns());

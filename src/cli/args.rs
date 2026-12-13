@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use clap::{Arg, ArgAction, ArgMatches, Command, ValueHint};
@@ -47,6 +48,9 @@ pub struct CliArgs {
     pub password: Option<String>,
     pub password_env: Option<String>,
     pub timeout_ms: Option<u64>,
+    pub production: bool,
+    pub query_timeout: Option<NonZeroU32>,
+    pub query_cost_limit: Option<u32>,
     pub allow_write: bool,
     pub encrypt: Option<bool>,
     pub trust_cert: Option<bool>,
@@ -520,6 +524,7 @@ fn is_known_global_flag(arg: &str) -> bool {
     matches!(
         arg,
         "--allow-write"
+            | "--production"
             | "--json"
             | "--markdown"
             | "--pretty"
@@ -560,6 +565,8 @@ fn is_global_long_option_with_value(arg: &str) -> bool {
         "--password=",
         "--password-env=",
         "--timeout=",
+        "--query-timeout=",
+        "--query-cost-limit=",
         "--encrypt=",
         "--trust-cert=",
     ]
@@ -586,6 +593,8 @@ fn is_global_option_requiring_separate_value(arg: &str) -> bool {
             | "--password"
             | "--password-env"
             | "--timeout"
+            | "--query-timeout"
+            | "--query-cost-limit"
             | "--encrypt"
             | "--trust-cert"
     )
@@ -783,6 +792,29 @@ fn add_global_args(cmd: Command) -> Command {
             .value_parser(clap::value_parser!(u64))
             .global(true)
             .help("Connection timeout in milliseconds"),
+    )
+    .arg(
+        Arg::new("production")
+            .long("production")
+            .action(ArgAction::SetTrue)
+            .global(true)
+            .help("Enable production query limits (also production: true or SQL_PRODUCTION=true)"),
+    )
+    .arg(
+        Arg::new("query-timeout")
+            .long("query-timeout")
+            .value_name("SECONDS")
+            .value_parser(clap::value_parser!(NonZeroU32))
+            .global(true)
+            .help("Cancel each query or GO batch after SECONDS, including result reads (production: 15)"),
+    )
+    .arg(
+        Arg::new("query-cost-limit")
+            .long("query-cost-limit")
+            .value_name("COST")
+            .value_parser(clap::value_parser!(u32))
+            .global(true)
+            .help("Set the production session's estimated query cost ceiling (0 disables it)"),
     )
     .arg(
         Arg::new("allow-write")
@@ -1895,6 +1927,9 @@ fn parse_matches(matches: &ArgMatches) -> CliArgs {
     let password = matches.get_one::<String>("password").cloned();
     let password_env = matches.get_one::<String>("password-env").cloned();
     let timeout_ms = matches.get_one::<u64>("timeout").copied();
+    let production = matches.get_flag("production");
+    let query_timeout = matches.get_one::<NonZeroU32>("query-timeout").copied();
+    let query_cost_limit = matches.get_one::<u32>("query-cost-limit").copied();
     let allow_write = matches.get_flag("allow-write");
     let encrypt = matches.get_one::<bool>("encrypt").copied();
     let trust_cert = matches.get_one::<bool>("trust-cert").copied();
@@ -2093,6 +2128,9 @@ fn parse_matches(matches: &ArgMatches) -> CliArgs {
         password,
         password_env,
         timeout_ms,
+        production,
+        query_timeout,
+        query_cost_limit,
         allow_write,
         encrypt,
         trust_cert,
@@ -2403,6 +2441,22 @@ mod tests {
             }
             other => panic!("expected sql command, got: {:?}", other),
         }
+    }
+
+    #[test]
+    fn bare_sql_shorthand_accepts_query_policy_flags() {
+        let args = parse_args_from([
+            "sscli",
+            "--production",
+            "--query-timeout",
+            "20",
+            "--query-cost-limit=0",
+            "SELECT 1",
+        ]);
+        assert!(args.production);
+        assert_eq!(args.query_timeout.map(std::num::NonZeroU32::get), Some(20));
+        assert_eq!(args.query_cost_limit, Some(0));
+        assert!(matches!(args.command, CommandKind::Sql(_)));
     }
 
     #[test]

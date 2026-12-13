@@ -53,6 +53,24 @@ pub fn run(args: &CliArgs) -> Result<()> {
                     resolved.connection.timeout_ms.to_string(),
                 ),
                 (
+                    "production".to_string(),
+                    resolved.connection.production.to_string(),
+                ),
+                (
+                    "queryTimeoutSeconds".to_string(),
+                    resolved
+                        .connection
+                        .query_timeout_seconds()
+                        .map_or_else(|| "(none)".to_string(), |seconds| seconds.to_string()),
+                ),
+                (
+                    "queryCostLimit".to_string(),
+                    resolved
+                        .connection
+                        .query_cost_limit()
+                        .map_or_else(|| "(none)".to_string(), |limit| limit.to_string()),
+                ),
+                (
                     "defaultSchemas".to_string(),
                     resolved.connection.default_schemas.join(","),
                 ),

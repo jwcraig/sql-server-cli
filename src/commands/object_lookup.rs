@@ -6,10 +6,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 use tiberius::Query;
-use tokio::net::TcpStream;
-use tokio_util::compat::Compat;
 
 use crate::config::ResolvedConfig;
+use crate::db::client::Client;
 use crate::db::executor;
 use crate::db::types::Value;
 
@@ -68,7 +67,7 @@ struct ObjectMatch {
 /// Returns an error when no object matches, when multiple matches exist and no
 /// choice can be made, or when catalog/cache operations fail.
 pub async fn resolve_schema_for_object(
-    client: &mut tiberius::Client<Compat<TcpStream>>,
+    client: &mut Client,
     resolved: &ResolvedConfig,
     object_name: &str,
     schema_hint: Option<&str>,
@@ -106,7 +105,7 @@ pub async fn resolve_schema_for_object(
 }
 
 async fn find_object_matches(
-    client: &mut tiberius::Client<Compat<TcpStream>>,
+    client: &mut Client,
     resolved: &ResolvedConfig,
     object_name: &str,
     scope: LookupScope,
@@ -164,10 +163,7 @@ fn filter_matches(
     matches
 }
 
-async fn refresh_cache(
-    client: &mut tiberius::Client<Compat<TcpStream>>,
-    resolved: &ResolvedConfig,
-) -> Result<ObjectIndexCache> {
+async fn refresh_cache(client: &mut Client, resolved: &ResolvedConfig) -> Result<ObjectIndexCache> {
     let sql = r#"
 SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE
 FROM INFORMATION_SCHEMA.TABLES
