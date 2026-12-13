@@ -354,6 +354,8 @@ profile, or `--query-cost-limit <COST>` for one invocation. Use 0 to turn off
 the governor for the session. Flags take precedence over profile and
 environment values.
 
+Production mode enables `XACT_ABORT` so cancelling an active batch rolls back an open transaction.
+
 The governor guards against accidental expensive queries before execution.
 SQL on the session can change its own limit. Estimated cost predicts runtime
 poorly, so the query deadline remains the primary protection.

@@ -152,7 +152,40 @@ fn sql_query_timeout_cancels_before_first_row() {
         .failure()
         .stderr(predicates::str::contains("Query timed out after 1s"))
         .stderr(predicates::str::contains("--query-timeout <SECONDS>"))
-        .stderr(predicates::str::contains("cancellation"));
+        .stderr(
+            predicates::str::contains("Cancellation sent to SQL Server").or(
+                predicates::str::contains("SQL Server acknowledged cancellation"),
+            ),
+        );
+}
+
+#[test]
+fn sql_decode_error_cancels_the_batch_and_stops_the_script() {
+    if !common::integration_enabled() {
+        return;
+    }
+
+    // The binary conversion returns a lone UTF-16 surrogate. NOWAIT flushes
+    // the row while the request is still in WAITFOR.
+    cargo_bin_cmd!("sscli")
+        .args([
+            "sql",
+            "--continue-on-error",
+            "SELECT CONVERT(nvarchar(1), 0x00D8);\n\
+             RAISERROR('flush row', 10, 1) WITH NOWAIT;\n\
+             WAITFOR DELAY '00:00:15';\nGO\n\
+             THROW 50001, 'batch after decoding failed ran', 1;",
+        ])
+        .timeout(std::time::Duration::from_secs(10))
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains("UTF-16"))
+        .stderr(
+            predicates::str::contains("Cancellation sent to SQL Server").or(
+                predicates::str::contains("SQL Server acknowledged cancellation"),
+            ),
+        )
+        .stderr(predicates::str::contains("batch after decoding failed ran").not());
 }
 
 #[test]

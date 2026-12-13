@@ -158,11 +158,12 @@ pub fn run(args: &CliArgs, cmd: &CompareArgs) -> Result<()> {
             // alive long enough to cancel any request that future had sent.
             let (source_cancel, target_cancel) =
                 tokio::join!(source.cancel_pending(), target.cancel_pending());
-            for error in [source_cancel, target_cancel]
-                .into_iter()
-                .filter_map(Result::err)
-            {
-                tracing::error!("SQL Server cancellation could not be confirmed: {error}");
+            for cancellation in [source_cancel, target_cancel] {
+                if matches!(cancellation, client::Cancellation::SendFailed) {
+                    tracing::error!(
+                        "Could not send cancellation to SQL Server. The query may still be running."
+                    );
+                }
             }
         }
         result

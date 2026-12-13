@@ -9,6 +9,7 @@ use crate::config::OutputFormat;
 use crate::db::client;
 use crate::db::executor;
 use crate::db::types::Value;
+use crate::error::{ErrorKind, classify_error};
 use crate::output::{TableOptions, json as json_out, table};
 
 const LIMIT_DEFAULT: u64 = 200;
@@ -361,6 +362,7 @@ fn run_describe_mode(
                             ));
                         }
                     },
+                    Err(e) if classify_error(&e) == ErrorKind::QueryCancelled => return Err(e),
                     Err(e) => {
                         warn!("Failed to describe {}.{}: {}", schema, name, e);
                         errors.push((schema.clone(), name.clone(), e.to_string()));
@@ -383,6 +385,7 @@ fn run_describe_mode(
                 .await
                 {
                     Ok(result) => print!("{}", result),
+                    Err(e) if classify_error(&e) == ErrorKind::QueryCancelled => return Err(e),
                     Err(e) => {
                         warn!("Failed to describe {}.{}: {}", schema, name, e);
                         println!("Error: {}\n", e);
